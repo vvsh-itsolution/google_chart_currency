@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Курсы валют</title>
+  <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+</head>
+<body>
+
+<h2>Таблица курсов (последние 30 дней)</h2>
+<div id="table_div"></div>
+
+<h2>График курсов</h2>
+<div id="chart_div" style="width: 900px; height: 500px;"></div>
+
+<script>
+  const rawData = {{ currency_data_json|safe }};
+  
+  const currencyNames = {
+    "USD": "Доллар США (USD)",
+    "EUR": "Евро (EUR)", 
+    "CNY": "Китайский юань (CNY)"
+  };
+
+  google.charts.load('current', {'packages': ['corechart', 'table']});
+  google.charts.setOnLoadCallback(drawChartAndTable);
+
+  function drawChartAndTable() {
+    // Подготовка данных для графика
+    const chartData = [['Дата']];
+    
+    // Добавляем заголовки для всех валют
+    Object.keys(currencyNames).forEach(currency => {
+      chartData[0].push(currencyNames[currency]);
+    });
+
+    // Собираем все уникальные даты и сортируем их
+    const allDates = new Set();
+    Object.values(rawData).forEach(currencyData => {
+      currencyData.forEach(item => {
+        allDates.add(item.date);
+      });
+    });
+    
+    const sortedDates = Array.from(allDates).sort((a, b) => {
+      // Конвертируем DD.MM.YYYY в Date для правильной сортировки
+      const [dayA, monthA, yearA] = a.split('.').map(Number);
+      const [dayB, monthB, yearB] = b.split('.').map(Number);
+      return new Date(yearA, monthA - 1, dayA) - new Date(yearB, monthB - 1, dayB);
+    });
+
+    // Создаем мапу для быстрого доступа к значениям по дате и валюте
+    const valueMap = {};
+    Object.keys(rawData).forEach(currency => {
+      valueMap[currency] = {};
+      rawData[currency].forEach(item => {
+        valueMap[currency][item.date] = item.value;
+      });
+    });
+
+    // Заполняем данные для графика
+    sortedDates.forEach(date => {
+      const row = [new Date(date.split('.').reverse().join('-'))]; // Конвертируем в Date объект
+      
+      Object.keys(currencyNames).forEach(currency => {
+        const value = valueMap[currency]?.[date];
+        row.push(value !== undefined ? value : null);
+      });
+      
+      chartData.push(row);
+    });
+
+    // Создаем DataTable для графика
+    const data = google.visualization.arrayToDataTable(chartData);
+
+    // Настройки графика
+    const chartOptions = {
+      title: 'Курсы валют к рублю (последние 30 дней)',
+      curveType: 'function',
+      legend: { position: 'bottom' },
+      hAxis: {
+        title: 'Дата',
+        format: 'dd.MM.yyyy'
+      },
+      vAxis: {
+        title: 'Курс к рублю'
+      },
+      pointSize: 3
+    };
+
+    // Рисуем график
+    const chart = new google.visualization.LineChart(document.getElementById('chart_div'));
+    chart.draw(data, chartOptions);
+
+    // Подготовка данных для таблицы
+    const tableData = [['Валюта', 'Дата', 'Курс']];
+    
+    Object.keys(rawData).forEach(currency => {
+      rawData[currency].forEach(item => {
+        tableData.push([
+          currencyNames[currency] || currency,
+          item.date,
+          item.value.toFixed(4)
+        ]);
+      });
+    });
+
+    // Сортируем таблицу по дате
+    tableData.sort((a, b) => {
+      if (a[1] === 'Дата') return -1;
+      if (b[1] === 'Дата') return 1;
+      
+      const [dayA, monthA, yearA] = a[1].split('.').map(Number);
+      const [dayB, monthB, yearB] = b[1].split('.').map(Number);
+      return new Date(yearA, monthA - 1, dayA) - new Date(yearB, monthB - 1, dayB);
+    });
+
+    // Рисуем таблицу
+    const tableDt = google.visualization.arrayToDataTable(tableData);
+    const table = new google.visualization.Table(document.getElementById('table_div'));
+    table.draw(tableDt, {
+      showRowNumber: true,
+      width: '100%',
+      height: '100%',
+      sort: 'enable',
+      sortColumn: 1,
+      sortAscending: false
+    });
+  }
+</script>
+
+</body>
+</html>
